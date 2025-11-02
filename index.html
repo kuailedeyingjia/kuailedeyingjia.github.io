@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>抽奖助手ID比对工具</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  
+  <!-- Tailwind 配置 -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#165DFF',
+            success: '#36D399',
+            warning: '#FBBD23',
+            error: '#F87272',
+            neutral: '#3D4451',
+          },
+          fontFamily: {
+            inter: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      }
+    }
+  </script>
+  
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .content-auto {
+        content-visibility: auto;
+      }
+      .upload-hover {
+        @apply border-primary bg-primary/5;
+      }
+      .card-shadow {
+        @apply shadow-lg hover:shadow-xl transition-shadow duration-300;
+      }
+      .btn-effect {
+        @apply transform hover:-translate-y-0.5 transition-transform duration-200;
+      }
+      .file-item {
+        @apply flex items-center justify-between p-2 border-b border-gray-100 last:border-0;
+      }
+    }
+  </style>
+</head>
+
+<body class="font-inter bg-gray-50 min-h-screen">
+  <!-- 顶部导航 -->
+  <header class="bg-white shadow-sm sticky top-0 z-10">
+    <div class="container mx-auto px-4 py-4 flex justify-between items-center">
+      <div class="flex items-center space-x-2">
+        <i class="fa fa-trophy text-primary text-2xl"></i>
+        <h1 class="text-xl md:text-2xl font-bold text-neutral">抽奖助手ID比对工具</h1>
+      </div>
+      <div class="text-sm text-gray-500">
+        <span class="flex items-center"><i class="fa fa-database mr-1"></i> 本地处理，保护隐私</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container mx-auto px-4 py-8">
+    <!-- 说明卡片 -->
+    <div class="bg-white rounded-lg p-5 mb-8 card-shadow">
+      <h2 class="text-lg font-semibold mb-3 text-neutral flex items-center">
+        <i class="fa fa-info-circle text-primary mr-2"></i>功能说明
+      </h2>
+      <ul class="text-gray-600 space-y-2 text-sm">
+        <li class="flex items-start">
+          <i class="fa fa-check-circle text-success mt-1 mr-2"></i>
+          <span>左侧上方上传历史中奖ID文件（最多10个），系统自动合并去重</span>
+        </li>
+        <li class="flex items-start">
+          <i class="fa fa-check-circle text-success mt-1 mr-2"></i>
+          <span>左侧下方上传新中奖ID文件，自动与所有历史文件比对</span>
+        </li>
+        <li class="flex items-start">
+          <i class="fa fa-check-circle text-success mt-1 mr-2"></i>
+          <span>自动识别重复ID并标记来源文件，有效ID可直接导出使用</span>
+        </li>
+        <li class="flex items-start">
+          <i class="fa fa-check-circle text-success mt-1 mr-2"></i>
+          <span>所有操作在本地完成，数据不会上传到服务器</span>
+        </li>
+      </ul>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- 左侧：文件上传区（分上下两部分） -->
+      <div class="lg:col-span-1 space-y-6">
+        <!-- 上部：历史中奖ID文件上传 -->
+        <div class="bg-white rounded-lg p-5 card-shadow">
+          <h3 class="font-semibold text-neutral mb-4 flex items-center">
+            <i class="fa fa-history text-primary mr-2"></i>历史中奖ID文件
+            <span class="ml-2 text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full" id="history-file-count">0/10</span>
+          </h3>
+          
+          <div id="history-upload-area" class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center cursor-pointer transition-all duration-300">
+            <i class="fa fa-folder-open text-3xl text-gray-400 mb-3"></i>
+            <p class="text-sm text-neutral mb-2">点击或拖放文件到此处</p>
+            <p class="text-xs text-gray-500 mb-4">支持.xlsx格式，最多上传10个文件</p>
+            <label class="inline-block bg-primary/90 text-white px-3 py-1.5 rounded-md text-sm font-medium btn-effect">
+              <i class="fa fa-plus mr-1"></i> 添加文件
+              <input type="file" id="history-file-input" accept=".xlsx" multiple class="hidden">
+            </label>
+          </div>
+          
+          <!-- 已上传历史文件列表 -->
+          <div id="history-files-list" class="mt-4 max-h-48 overflow-y-auto text-sm">
+            <div class="text-gray-500 text-center py-4 text-sm">
+              尚未上传历史文件
+            </div>
+          </div>
+        </div>
+
+        <!-- 下部：新中奖ID文件上传 -->
+        <div class="bg-white rounded-lg p-5 card-shadow">
+          <h3 class="font-semibold text-neutral mb-4 flex items-center">
+            <i class="fa fa-file-text-o text-primary mr-2"></i>新中奖ID文件
+          </h3>
+          
+          <div id="new-upload-area" class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center cursor-pointer transition-all duration-300">
+            <i class="fa fa-upload text-3xl text-gray-400 mb-3"></i>
+            <p class="text-sm text-neutral mb-2">点击或拖放新文件到此处</p>
+            <p class="text-xs text-gray-500 mb-4">支持.xlsx格式，单次上传1个文件</p>
+            <label class="inline-block bg-primary text-white px-3 py-1.5 rounded-md text-sm font-medium btn-effect">
+              <i class="fa fa-file-excel-o mr-1"></i> 选择文件
+              <input type="file" id="new-file-input" accept=".xlsx" class="hidden">
+            </label>
+          </div>
+          
+          <!-- 已上传新文件信息 -->
+          <div id="new-file-info" class="mt-4 text-sm hidden">
+            <div class="file-item">
+              <span id="new-file-name" class="truncate max-w-[200px]"></span>
+              <button id="remove-new-file" class="text-error text-xs hover:text-error/80">
+                <i class="fa fa-times"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧：结果展示区 -->
+      <div class="lg:col-span-2">
+        <!-- 处理状态 -->
+        <div id="process-status" class="bg-white rounded-lg p-5 mb-6 hidden card-shadow">
+          <div class="flex items-center">
+            <div id="status-icon" class="mr-3 text-xl"></div>
+            <div>
+              <h3 id="status-title" class="font-medium text-neutral"></h3>
+              <p id="status-desc" class="text-sm text-gray-500"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 结果统计 -->
+        <div id="result-stats" class="grid grid-cols-3 gap-4 mb-6 hidden">
+          <div class="bg-white rounded-lg p-4 text-center card-shadow">
+            <p class="text-sm text-gray-500 mb-1">新文件总ID</p>
+            <p id="total-count" class="text-2xl font-bold text-neutral"></p>
+          </div>
+          <div class="bg-white rounded-lg p-4 text-center card-shadow">
+            <p class="text-sm text-gray-500 mb-1">重复ID数量</p>
+            <p id="duplicate-count" class="text-2xl font-bold text-error"></p>
+          </div>
+          <div class="bg-white rounded-lg p-4 text-center card-shadow">
+            <p class="text-sm text-gray-500 mb-1">有效ID数量</p>
+            <p id="valid-count" class="text-2xl font-bold text-success"></p>
+          </div>
+        </div>
+
+        <!-- 有效ID结果列表 -->
+        <div id="valid-results-container" class="bg-white rounded-lg p-5 hidden card-shadow">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="font-semibold text-neutral">有效ID（可用于抽奖）</h3>
+            <button id="export-valid-results" class="text-sm bg-primary text-white px-3 py-1 rounded btn-effect">
+              <i class="fa fa-download mr-1"></i>导出有效ID
+            </button>
+          </div>
+          
+          <div class="mb-3 flex justify-between items-center">
+            <div class="text-sm text-gray-500">
+              显示 <span id="valid-display-count">0</span> 个有效ID
+            </div>
+            <div class="relative">
+              <input type="text" id="search-valid-id" placeholder="搜索有效ID..." class="text-sm border border-gray-300 rounded px-3 py-1 pl-8 focus:outline-none focus:ring-1 focus:ring-primary">
+              <i class="fa fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+            </div>
+          </div>
+          
+          <div class="overflow-x-auto max-h-[300px] border border-gray-200 rounded">
+            <table class="min-w-full divide-y divide-gray-200">
+              <thead class="bg-gray-50 sticky top-0">
+                <tr>
+                  <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">序号</th>
+                  <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">积分发放ID</th>
+                </tr>
+              </thead>
+              <tbody id="valid-results-list" class="bg-white divide-y divide-gray-200">
+                <!-- 有效结果将动态插入这里 -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 重复ID列表 -->
+        <div id="duplicates-container" class="bg-white rounded-lg p-5 hidden mt-6 card-shadow">
+          <h3 class="font-semibold text-neutral mb-4">重复ID（已自动剔除）</h3>
+          
+          <div class="mb-3 flex justify-between items-center">
+            <div class="text-sm text-gray-500">
+              显示 <span id="duplicate-display-count">0</span> 个重复ID
+            </div>
+            <div class="relative">
+              <input type="text" id="search-duplicate-id" placeholder="搜索重复ID..." class="text-sm border border-gray-300 rounded px-3 py-1 pl-8 focus:outline-none focus:ring-1 focus:ring-primary">
+              <i class="fa fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+            </div>
+          </div>
+          
+          <div class="overflow-x-auto max-h-[200px] border border-gray-200 rounded">
+            <table class="min-w-full divide-y divide-gray-200">
+              <thead class="bg-gray-50 sticky top-0">
+                <tr>
+                  <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">序号</th>
+                  <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">积分发放ID</th>
+                  <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">首次出现文件</th>
+                </tr>
+              </thead>
+              <tbody id="duplicates-list" class="bg-white divide-y divide-gray-200">
+                <!-- 重复ID将动态插入这里 -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="bg-white border-t border-gray-200 mt-12">
+    <div class="container mx-auto px-4 py-6 text-center text-sm text-gray-500">
+      <p>抽奖助手ID比对工具 &copy; 2025@莱茵幻彩 | 所有数据均在本地处理，保障信息安全</p>
+    </div>
+  </footer>
+
+  <!-- 加载中模态框 -->
+  <div id="loading-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-lg p-6 max-w-xs w-full text-center">
+      <div class="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary mx-auto mb-4"></div>
+      <p class="text-neutral font-medium">正在处理数据...</p>
+    </div>
+  </div>
+
+  <!-- 通知提示 -->
+  <div id="toast" class="fixed top-4 right-4 px-4 py-3 rounded-md shadow-lg transform translate-x-full transition-transform duration-300 z-50 flex items-center">
+    <i id="toast-icon" class="mr-2"></i>
+    <span id="toast-message"></span>
+  </div>
+
+  <script>
+    // 全局变量
+    let historyFiles = []; // 存储已上传的历史文件信息 { file, name, ids: [] }
+    let newFile = null; // 存储新上传的文件信息 { file, name, ids: [] }
+    let allHistoryIds = new Map(); // 合并所有历史ID，key: id, value: 首次出现的文件名
+    let currentValidIds = []; // 当前有效ID列表
+    let currentDuplicateIds = []; // 当前重复ID列表 { id, sourceFile }
+
+    // DOM元素
+    // 历史文件上传相关
+    const historyUploadArea = document.getElementById('history-upload-area');
+    const historyFileInput = document.getElementById('history-file-input');
+    const historyFilesList = document.getElementById('history-files-list');
+    const historyFileCount = document.getElementById('history-file-count');
+    
+    // 新文件上传相关
+    const newUploadArea = document.getElementById('new-upload-area');
+    const newFileInput = document.getElementById('new-file-input');
+    const newFileInfo = document.getElementById('new-file-info');
+    const newFileName = document.getElementById('new-file-name');
+    const removeNewFileBtn = document.getElementById('remove-new-file');
+    
+    // 结果展示相关
+    const processStatus = document.getElementById('process-status');
+    const statusIcon = document.getElementById('status-icon');
+    const statusTitle = document.getElementById('status-title');
+    const statusDesc = document.getElementById('status-desc');
+    const resultStats = document.getElementById('result-stats');
+    const totalCountEl = document.getElementById('total-count');
+    const duplicateCountEl = document.getElementById('duplicate-count');
+    const validCountEl = document.getElementById('valid-count');
+    
+    // 有效ID相关
+    const validResultsContainer = document.getElementById('valid-results-container');
+    const validResultsList = document.getElementById('valid-results-list');
+    const validDisplayCountEl = document.getElementById('valid-display-count');
+    const searchValidIdInput = document.getElementById('search-valid-id');
+    const exportValidResultsBtn = document.getElementById('export-valid-results');
+    
+    // 重复ID相关
+    const duplicatesContainer = document.getElementById('duplicates-container');
+    const duplicatesList = document.getElementById('duplicates-list');
+    const duplicateDisplayCountEl = document.getElementById('duplicate-display-count');
+    const searchDuplicateIdInput = document.getElementById('search-duplicate-id');
+    
+    // 通用组件
+    const loadingModal = document.getElementById('loading-modal');
+    const toast = document.getElementById('toast');
+    const toastIcon = document.getElementById('toast-icon');
+    const toastMessage = document.getElementById('toast-message');
+
+    // 初始化页面
+    document.addEventListener('DOMContentLoaded', () => {
+      setupEventListeners();
+    });
+
+    // 设置事件监听器
+    function setupEventListeners() {
+      // 历史文件上传 - 点击上传
+      historyUploadArea.addEventListener('click', () => {
+        if (historyFiles.length < 10) {
+          historyFileInput.click();
+        } else {
+          showToast('最多只能上传10个历史文件', 'warning');
+        }
+      });
+      
+      // 历史文件上传 - 选择文件
+      historyFileInput.addEventListener('change', (e) => {
+        const files = e.target.files;
+        if (files.length) {
+          handleHistoryFilesUpload(files);
+          // 重置input值，允许重复选择同一文件
+          historyFileInput.value = '';
+        }
+      });
+      
+      // 历史文件上传 - 拖放
+      historyUploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (historyFiles.length < 10) {
+          historyUploadArea.classList.add('upload-hover');
+        }
+      });
+      
+      historyUploadArea.addEventListener('dragleave', () => {
+        historyUploadArea.classList.remove('upload-hover');
+      });
+      
+      historyUploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        historyUploadArea.classList.remove('upload-hover');
+        
+        if (historyFiles.length >= 10) {
+          showToast('最多只能上传10个历史文件', 'warning');
+          return;
+        }
+        
+        if (e.dataTransfer.files.length) {
+          handleHistoryFilesUpload(e.dataTransfer.files);
+        }
+      });
+      
+      // 新文件上传 - 点击上传
+      newUploadArea.addEventListener('click', () => newFileInput.click());
+      
+      // 新文件上传 - 选择文件
+      newFileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          handleNewFileUpload(file);
+          // 重置input值，允许重复选择同一文件
+          newFileInput.value = '';
+        }
+      });
+      
+      // 新文件上传 - 拖放
+      newUploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        newUploadArea.classList.add('upload-hover');
+      });
+      
+      newUploadArea.addEventListener('dragleave', () => {
+        newUploadArea.classList.remove('upload-hover');
+      });
+      
+      newUploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        newUploadArea.classList.remove('upload-hover');
+        
+        if (e.dataTransfer.files.length) {
+          const file = e.dataTransfer.files[0];
+          if (file.name.endsWith('.xlsx')) {
+            handleNewFileUpload(file);
+          } else {
+            showToast('请上传.xlsx格式的文件', 'error');
+          }
+        }
+      });
+      
+      // 移除新文件
+      removeNewFileBtn.addEventListener('click', () => {
+        newFile = null;
+        newFileInfo.classList.add('hidden');
+        newFileName.textContent = '';
+        // 清空结果
+        clearResults();
+        showToast('已移除新文件', 'info');
+      });
+      
+      // 搜索有效ID
+      searchValidIdInput.addEventListener('input', () => filterResults('valid'));
+      
+      // 搜索重复ID
+      searchDuplicateIdInput.addEventListener('input', () => filterResults('duplicate'));
+      
+      // 导出有效结果
+      exportValidResultsBtn.addEventListener('click', exportValidResults);
+    }
+
+    // 处理历史文件上传
+    function handleHistoryFilesUpload(files) {
+      showLoading(true);
+      let processedCount = 0;
+      const totalFiles = files.length;
+      
+      // 过滤非xlsx文件和超出数量限制的文件
+      const validFiles = Array.from(files).filter(file => {
+        return file.name.endsWith('.xlsx') && historyFiles.length < 10;
+      });
+      
+      if (validFiles.length === 0) {
+        showLoading(false);
+        showToast('请上传.xlsx格式的文件，且最多只能上传10个', 'error');
+        return;
+      }
+      
+      validFiles.forEach(file => {
+        // 检查是否已上传同名文件
+        if (historyFiles.some(f => f.name === file.name)) {
+          showToast(`文件 "${file.name}" 已上传过`, 'warning');
+          processedCount++;
+          if (processedCount === validFiles.length) {
+            showLoading(false);
+          }
+          return;
+        }
+        
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            // 解析Excel文件
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const firstSheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[firstSheetName];
+            const jsonData = XLSX.utils.sheet_to_json(worksheet);
+            
+            if (jsonData.length === 0) {
+              showToast(`文件 "${file.name}" 中未找到数据`, 'warning');
+              processedCount++;
+              if (processedCount === validFiles.length) {
+                showLoading(false);
+              }
+              return;
+            }
+            
+            // 提取ID字段
+            const idField = findIdField(jsonData[0]);
+            if (!idField) {
+              showToast(`文件 "${file.name}" 无法识别ID字段`, 'error');
+              processedCount++;
+              if (processedCount === validFiles.length) {
+                showLoading(false);
+              }
+              return;
+            }
+            
+            // 提取并去重当前文件的ID
+            const fileIds = [...new Set(jsonData.map(item => item[idField].toString().trim()))];
+            
+            // 保存文件信息
+            historyFiles.push({
+              file,
+              name: file.name,
+              ids: fileIds
+            });
+            
+            // 合并到总历史ID（只保留首次出现的文件）
+            fileIds.forEach(id => {
+              if (!allHistoryIds.has(id)) {
+                allHistoryIds.set(id, file.name);
+              }
+            });
+            
+            // 更新UI
+            renderHistoryFilesList();
+            historyFileCount.textContent = `${historyFiles.length}/10`;
+            showToast(`已添加历史文件: ${file.name} (${fileIds.length}个ID)`, 'success');
+          } catch (error) {
+            console.error('解析历史文件出错:', error);
+            showToast(`文件 "${file.name}" 解析失败`, 'error');
+          } finally {
+            processedCount++;
+            if (processedCount === validFiles.length) {
+              showLoading(false);
+              // 如果已有新文件，自动重新比对
+              if (newFile) {
+                compareNewWithHistory();
+              }
+            }
+          }
+        };
+        
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    // 处理新文件上传
+    function handleNewFileUpload(file) {
+      showLoading(true);
+      
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          // 解析Excel文件
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const jsonData = XLSX.utils.sheet_to_json(worksheet);
+          
+          if (jsonData.length === 0) {
+            showStatus('error', '文件解析失败', '新文件中未找到有效数据');
+            showLoading(false);
+            return;
+          }
+          
+          // 提取ID字段
+          const idField = findIdField(jsonData[0]);
+          if (!idField) {
+            showStatus('error', '无法识别ID字段', '新文件中未找到"积分发放ID"或类似字段');
+            showLoading(false);
+            return;
+          }
+          
+          // 提取并去重当前文件的ID
+          const fileIds = [...new Set(jsonData.map(item => item[idField].toString().trim()))];
+          
+          // 保存新文件信息
+          newFile = {
+            file,
+            name: file.name,
+            ids: fileIds
+          };
+          
+          // 更新UI
+          newFileName.textContent = file.name;
+          newFileInfo.classList.remove('hidden');
+          
+          // 与历史文件比对
+          compareNewWithHistory();
+          
+          showStatus('success', '新文件已加载', `已解析 ${fileIds.length} 个ID，正在与历史文件比对`);
+          showToast(`已加载新文件: ${file.name} (${fileIds.length}个ID)`, 'success');
+        } catch (error) {
+          console.error('解析新文件出错:', error);
+          showStatus('error', '文件解析失败', '新文件格式错误，请检查后重试');
+          showToast('新文件解析失败', 'error');
+        } finally {
+          showLoading(false);
+        }
+      };
+      
+      reader.readAsArrayBuffer(file);
+    }
+
+    // 渲染历史文件列表
+    function renderHistoryFilesList() {
+      if (historyFiles.length === 0) {
+        historyFilesList.innerHTML = `
+          <div class="text-gray-500 text-center py-4 text-sm">
+            尚未上传历史文件
+          </div>
+        `;
+        return;
+      }
+      
+      historyFilesList.innerHTML = '';
+      historyFiles.forEach((file, index) => {
+        const fileEl = document.createElement('div');
+        fileEl.className = 'file-item';
+        fileEl.innerHTML = `
+          <div class="flex items-center">
+            <span class="text-xs bg-gray-100 text-gray-600 rounded-full w-5 h-5 flex items-center justify-center mr-2">${index + 1}</span>
+            <span class="truncate max-w-[180px]">${file.name}</span>
+            <span class="ml-2 text-xs text-gray-500">(${file.ids.length}个ID)</span>
+          </div>
+          <button class="text-error text-xs hover:text-error/80 remove-history-file" data-index="${index}">
+            <i class="fa fa-times"></i>
+          </button>
+        `;
+        historyFilesList.appendChild(fileEl);
+      });
+      
+      // 添加删除事件监听
+      document.querySelectorAll('.remove-history-file').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const index = parseInt(e.currentTarget.dataset.index);
+          removeHistoryFile(index);
+        });
+      });
+    }
+
+    // 移除历史文件
+    function removeHistoryFile(index) {
+      const removedFile = historyFiles.splice(index, 1)[0];
+      
+      // 更新历史ID映射（如果ID只在该文件中出现，则移除）
+      removedFile.ids.forEach(id => {
+        // 检查其他文件是否包含该ID
+        const isInOtherFiles = historyFiles.some(file => file.ids.includes(id));
+        if (!isInOtherFiles) {
+          allHistoryIds.delete(id);
+        }
+      });
+      
+      // 更新UI
+      renderHistoryFilesList();
+      historyFileCount.textContent = `${historyFiles.length}/10`;
+      showToast(`已移除历史文件: ${removedFile.name}`, 'info');
+      
+      // 如果已有新文件，重新比对
+      if (newFile) {
+        compareNewWithHistory();
+      } else {
+        // 清空结果
+        clearResults();
+      }
+    }
+
+    // 比对新文件与历史文件
+    function compareNewWithHistory() {
+      if (!newFile || historyFiles.length === 0) {
+        return;
+      }
+      
+      showLoading(true);
+      
+      // 重置当前结果
+      currentValidIds = [];
+      currentDuplicateIds = [];
+      
+      // 比对每个新ID
+      newFile.ids.forEach(id => {
+        if (allHistoryIds.has(id)) {
+          // 重复ID，记录来源文件
+          currentDuplicateIds.push({
+            id,
+            sourceFile: allHistoryIds.get(id)
+          });
+        } else {
+          // 有效ID
+          currentValidIds.push(id);
+        }
+      });
+      
+      // 显示结果
+      displayResults();
+      showStatus('success', '比对完成', `新文件共${newFile.ids.length}个ID，重复${currentDuplicateIds.length}个，有效${currentValidIds.length}个`);
+      showLoading(false);
+    }
+
+    // 显示比对结果
+    function displayResults() {
+      // 更新统计信息
+      totalCountEl.textContent = newFile.ids.length;
+      duplicateCountEl.textContent = currentDuplicateIds.length;
+      validCountEl.textContent = currentValidIds.length;
+      validDisplayCountEl.textContent = currentValidIds.length;
+      duplicateDisplayCountEl.textContent = currentDuplicateIds.length;
+      
+      // 显示有效ID列表
+      validResultsList.innerHTML = '';
+      currentValidIds.forEach((id, index) => {
+        const row = document.createElement('tr');
+        row.className = 'hover:bg-gray-50 transition-colors';
+        row.innerHTML = `
+          <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-500">${index + 1}</td>
+          <td class="px-4 py-2 whitespace-nowrap text-sm text-neutral">${id}</td>
+        `;
+        validResultsList.appendChild(row);
+      });
+      
+      // 显示重复ID列表（如果有）
+      duplicatesList.innerHTML = '';
+      if (currentDuplicateIds.length > 0) {
+        currentDuplicateIds.forEach((item, index) => {
+          const row = document.createElement('tr');
+          row.className = 'hover:bg-gray-50 transition-colors';
+          row.innerHTML = `
+            <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-500">${index + 1}</td>
+            <td class="px-4 py-2 whitespace-nowrap text-sm text-neutral">${item.id}</td>
+            <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-500 truncate max-w-[200px]">${item.sourceFile}</td>
+          `;
+          duplicatesList.appendChild(row);
+        });
+        duplicatesContainer.classList.remove('hidden');
+      } else {
+        duplicatesContainer.classList.add('hidden');
+      }
+      
+      // 显示结果区域
+      resultStats.classList.remove('hidden');
+      validResultsContainer.classList.remove('hidden');
+      processStatus.classList.remove('hidden');
+    }
+
+    // 过滤搜索结果
+    function filterResults(type) {
+      if (type === 'valid') {
+        const searchTerm = searchValidIdInput.value.toLowerCase().trim();
+        let visibleCount = 0;
+        
+        validResultsList.querySelectorAll('tr').forEach(row => {
+          const idText = row.querySelector('td:nth-child(2)').textContent.toLowerCase();
+          if (idText.includes(searchTerm)) {
+            row.classList.remove('hidden');
+            visibleCount++;
+          } else {
+            row.classList.add('hidden');
+          }
+        });
+        
+        validDisplayCountEl.textContent = visibleCount;
+      } else if (type === 'duplicate') {
+        const searchTerm = searchDuplicateIdInput.value.toLowerCase().trim();
+        let visibleCount = 0;
+        
+        duplicatesList.querySelectorAll('tr').forEach(row => {
+          const idText = row.querySelector('td:nth-child(2)').textContent.toLowerCase();
+          if (idText.includes(searchTerm)) {
+            row.classList.remove('hidden');
+            visibleCount++;
+          } else {
+            row.classList.add('hidden');
+          }
+        });
+        
+        duplicateDisplayCountEl.textContent = visibleCount;
+      }
+    }
+
+    // 导出有效ID结果
+    function exportValidResults() {
+      if (currentValidIds.length === 0) {
+        showToast('没有可导出的有效ID', 'warning');
+        return;
+      }
+      
+      // 创建工作簿和工作表
+      const wsData = currentValidIds.map((id, index) => ({
+        '序号': index + 1,
+        '积分发放ID': id,
+        '状态': '有效（未在历史记录中出现）'
+      }));
+      
+      const ws = XLSX.utils.json_to_sheet(wsData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '有效中奖ID');
+      
+      // 生成并下载文件
+      const fileName = `有效中奖ID_${new Date().toLocaleDateString().replace(/\//g, '-')}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      
+      showToast(`已导出 ${currentValidIds.length} 个有效ID`, 'success');
+    }
+
+    // 查找ID字段
+    function findIdField(firstRow) {
+      const possibleFields = ['积分发放ID', '发放ID', 'ID', 'id', '积分ID', '中奖ID'];
+      
+      for (const field of possibleFields) {
+        if (firstRow.hasOwnProperty(field)) {
+          return field;
+        }
+      }
+      
+      // 模糊匹配包含"ID"的字段
+      for (const key of Object.keys(firstRow)) {
+        if (key.includes('ID') || key.includes('id')) {
+          return key;
+        }
+      }
+      
+      return null;
+    }
+
+    // 清空结果
+    function clearResults() {
+      processStatus.classList.add('hidden');
+      resultStats.classList.add('hidden');
+      validResultsContainer.classList.add('hidden');
+      duplicatesContainer.classList.add('hidden');
+      currentValidIds = [];
+      currentDuplicateIds = [];
+    }
+
+    // 显示状态信息
+    function showStatus(type, title, desc) {
+      processStatus.classList.remove('hidden');
+      
+      if (type === 'success') {
+        statusIcon.className = 'fa fa-check-circle text-success';
+        statusTitle.textContent = title;
+        statusTitle.className = 'font-medium text-success';
+      } else if (type === 'error') {
+        statusIcon.className = 'fa fa-exclamation-circle text-error';
+        statusTitle.textContent = title;
+        statusTitle.className = 'font-medium text-error';
+      }
+      
+      statusDesc.textContent = desc;
+    }
+
+    // 显示/隐藏加载中状态
+    function showLoading(show) {
+      if (show) {
+        loadingModal.classList.remove('hidden');
+      } else {
+        loadingModal.classList.add('hidden');
+      }
+    }
+
+    // 显示提示消息
+    function showToast(message, type) {
+      toastMessage.textContent = message;
+      
+      if (type === 'success') {
+        toast.className = 'fixed top-4 right-4 px-4 py-3 rounded-md shadow-lg transform translate-x-0 transition-transform duration-300 z-50 flex items-center bg-success/10 text-success border border-success/20';
+        toastIcon.className = 'fa fa-check-circle mr-2';
+      } else if (type === 'error') {
+        toast.className = 'fixed top-4 right-4 px-4 py-3 rounded-md shadow-lg transform translate-x-0 transition-transform duration-300 z-50 flex items-center bg-error/10 text-error border border-error/20';
+        toastIcon.className = 'fa fa-exclamation-circle mr-2';
+      } else if (type === 'warning') {
+        toast.className = 'fixed top-4 right-4 px-4 py-3 rounded-md shadow-lg transform translate-x-0 transition-transform duration-300 z-50 flex items-center bg-warning/10 text-warning border border-warning/20';
+        toastIcon.className = 'fa fa-exclamation-triangle mr-2';
+      } else if (type === 'info') {
+        toast.className = 'fixed top-4 right-4 px-4 py-3 rounded-md shadow-lg transform translate-x-0 transition-transform duration-300 z-50 flex items-center bg-primary/10 text-primary border border-primary/20';
+        toastIcon.className = 'fa fa-info-circle mr-2';
+      }
+      
+      // 3秒后隐藏
+      setTimeout(() => {
+        toast.className = 'fixed top-4 right-4 px-4 py-3 rounded-md shadow-lg transform translate-x-full transition-transform duration-300 z-50 flex items-center';
+      }, 3000);
+    }
+  </script>
+</body>
+</html>
